@@ -26,11 +26,11 @@ jobs:
       WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
       SSM_WINDOWS_PUBLISHER: ${{ secrets.SSM_WINDOWS_PUBLISHER }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 11.7.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
@@ -42,12 +42,12 @@ jobs:
       - name: Signing certificate required
         if: runner.os == 'Windows' && env.WIN_CSC_LINK == ''
         run: echo "::notice title=Windows release skipped::Add WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD repository secrets to enable trusted Windows builds."
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os != 'Windows' || env.WIN_CSC_LINK != ''
         with:
           name: ssm-ai-coding-${{ runner.os }}
           path: release/*
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/') && (runner.os != 'Windows' || env.WIN_CSC_LINK != '')
         with:
           files: release/*
