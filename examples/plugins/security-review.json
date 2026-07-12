@@ -1,0 +1,5 @@
+{
+  "name": "Security reviewer",
+  "description": "Adds a focused application-security checklist to the agent.",
+  "prompt": "For security-sensitive changes, inspect trust boundaries, authentication, authorization, secret handling, injection risks, dependency exposure, and safe failure behavior. Report remaining risk explicitly."
+}

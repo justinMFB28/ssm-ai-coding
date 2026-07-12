@@ -1,0 +1,2 @@
+const {runBenchmark,compareReports}=require('../src/benchmark');
+(async()=>{const a=await runBenchmark({adapter:'reference'}),b=await runBenchmark({adapter:'reference'}),comparison=compareReports(a,b);if(a.total!==100||a.passRate!==1)throw new Error(`Reference benchmark expected 100/100, received ${a.total}.`);if(comparison.delta!==0)throw new Error('Identical reports produced a non-zero delta.');console.log(JSON.stringify({ok:true,total:a.total,tasks:a.results.length,comparisonDelta:comparison.delta},null,2))})().catch(e=>{console.error(e.stack||e);process.exit(1)});

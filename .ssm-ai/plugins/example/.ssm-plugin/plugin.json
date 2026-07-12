@@ -1,0 +1,1 @@
+{"name":"SSM Example Bundle","version":"1.0.0","description":"Example production plugin manifest","skills":["skills/review/SKILL.md"],"hooks":["hooks/policy.json"],"mcp":["mcp/server.json"],"resources":["references/checklist.md"]}

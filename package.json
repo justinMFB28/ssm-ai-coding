@@ -1,0 +1,50 @@
+{
+  "name": "ssm-ai-coding",
+  "version": "4.0.1",
+  "description": "A reliability-first local AI coding assistant owned and operated by Stars & Stripes Mods",
+  "author": "Stars & Stripes Mods",
+  "homepage": "https://starsstripesmods.com",
+  "desktopName": "SSM-AI-Coding",
+  "packageManager": "pnpm@11.7.0",
+  "main": "src/main.js",
+  "bin": { "ssm-ai": "src/cli/ssm.js" },
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check src/main.js && node --check src/services/v4.js && node --check src/preload.js && node --check src/renderer.js && node --check src/account.js && node --check src/platform.js && node --check src/cli/ssm.js && node --check extensions/vscode/extension.js && node --check src/knowledge/fivem.js && node --check src/benchmark/index.js && node --check scripts/reliability-check.js && node --check scripts/benchmark-self-test.js && node --check scripts/run-benchmark.js",
+    "test:reliability": "node scripts/reliability-check.js",
+    "test:benchmark": "node scripts/benchmark-self-test.js",
+    "benchmark": "node scripts/run-benchmark.js",
+    "dist": "electron-builder --win nsis --publish never",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:win:signed": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/assert-windows-signing.ps1 -Mode Preflight && electron-builder --win nsis --publish never --config.forceCodeSigning=true && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/assert-windows-signing.ps1 -Mode Verify",
+    "dist:linux": "electron-builder --linux AppImage deb --publish never",
+    "dist:linux:portable": "electron-builder --linux tar.gz --publish never",
+    "dist:mac": "electron-builder --mac dmg zip --publish never",
+    "dist:all": "electron-builder --win nsis --linux AppImage deb --mac dmg zip --publish never"
+  },
+  "devDependencies": {
+    "electron": "^37.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.starsstripesmods.ssmaicoding",
+    "productName": "SSM-AI-Coding",
+    "copyright": "Copyright © 2026 Stars & Stripes Mods. All rights reserved.",
+    "files": ["src/**/*", "package.json"],
+    "directories": { "output": "release" },
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "win": { "target": ["nsis"], "icon": "build/icon.ico" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Development",
+      "maintainer": "Stars & Stripes Mods",
+      "synopsis": "Private local-first AI coding agent",
+      "syncDesktopName": true,
+      "icon": "build/icon.png",
+      "vendor": "Stars & Stripes Mods"
+    },
+    "deb": { "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils"] },
+    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.developer-tools", "icon": "build/icon.icns", "extendInfo": { "NSHumanReadableCopyright": "Copyright © 2026 Stars & Stripes Mods. All rights reserved." } }
+  }
+}

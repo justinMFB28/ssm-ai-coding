@@ -1,0 +1,3 @@
+{
+  "name":"ssm-ai-coding","displayName":"SSM-AI-Coding","description":"Local Ollama coding assistant shared with SSM-AI-Coding desktop","version":"0.1.0","publisher":"stars-stripes-mods","engines":{"vscode":"^1.90.0"},"categories":["Other","Machine Learning"],"activationEvents":["onCommand:ssm.ask"],"main":"./extension.js","contributes":{"commands":[{"command":"ssm.ask","title":"SSM-AI-Coding: Ask Local Agent"},{"command":"ssm.status","title":"SSM-AI-Coding: Show Ollama Status"}]}
+}

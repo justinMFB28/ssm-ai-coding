@@ -1,0 +1,8 @@
+node_modules/
+release/
+.pnpm-store/
+scratch/
+build/*chroma*
+build/extracted-exe-icon.png
+*.log
+.DS_Store

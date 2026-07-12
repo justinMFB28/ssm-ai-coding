@@ -1,0 +1,12 @@
+{
+  "denyCommands": [
+    "git\\s+reset\\s+--hard",
+    "rm\\s+-rf",
+    "Remove-Item.*-Recurse.*-Force"
+  ],
+  "protectedPaths": [
+    "^\\.env$",
+    "^secrets/",
+    "^production/"
+  ]
+}

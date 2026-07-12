@@ -1,0 +1,1 @@
+{"beforeCommand":{"deny":["git reset --hard","rm -rf"]},"afterWrite":{"runDiagnostics":true}}
