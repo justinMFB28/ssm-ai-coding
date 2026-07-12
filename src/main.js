@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell, Menu } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, Menu, safeStorage } = require('electron');
 const fs = require('fs/promises');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -6,18 +6,21 @@ const crypto = require('crypto');
 const { auditFiveMResource, FIVEM_EXPERT_PROMPT } = require('./knowledge/fivem');
 const { runBenchmark } = require('./benchmark');
 const { registerV4 } = require('./services/v4');
+const { registerSecurity } = require('./services/security');
 
 let root = null;
 const snapshots = new Map();
 const ignored = new Set(['.git', 'node_modules', 'release', 'dist', 'build', '.next', 'coverage', '.venv']);
 const owner = { email: 'justinb3238@gmail.com', role: 'owner', tier: 'owner-unlimited', bypassUsageLimits: true, limits: { tasks: null, modelCalls: null, agentSteps: null, workspaces: null, attachments: null }, permissions: ['*'] };
 const authenticated = new Map();
+const loginAttempts = new Map();
 const activeRequests = new Map();
-const requireOwner = event => { const user=authenticated.get(event.sender.id);if(!user)throw new Error('Sign-in required.');return user };
+const requireOwner = event => { const session=authenticated.get(event.sender.id);if(!session)throw new Error('Sign-in required.');if(session.expiresAt<=Date.now()){authenticated.delete(event.sender.id);throw new Error('Session expired. Sign in again.')}session.expiresAt=Date.now()+12*60*60*1000;return{...session.user,sessionExpiresAt:session.expiresAt} };
+const establishSession=(event,user)=>{const session={user,expiresAt:Date.now()+12*60*60*1000};authenticated.set(event.sender.id,session);event.sender.once('destroyed',()=>authenticated.delete(event.sender.id));return{...user,sessionExpiresAt:session.expiresAt}};
 const usersFile = () => dataFile('users.json');
 const ownerFile = () => dataFile('owner.json');
 const normalizeEmail = value => String(value||'').trim().toLowerCase();
-const publicUser = user => ({ id:user.id,email:user.email,name:user.name,role:user.role,tier:user.tier||'local-free',bypassUsageLimits:Boolean(user.bypassUsageLimits),limits:user.limits||{},permissions:user.permissions });
+const publicUser = user => ({ id:user.id,email:user.email,name:user.name,role:user.role,tier:user.tier||'local-free',bypassUsageLimits:Boolean(user.bypassUsageLimits),limits:user.limits||{},permissions:user.permissions,sessionExpiresAt:user.sessionExpiresAt||null,mfaEnabled:Boolean(user.mfaEnabled) });
 const verifyPassword = (password,user) => { try { const supplied=crypto.scryptSync(String(password||'').slice(0,256),user.salt,64),expected=Buffer.from(user.hash,'hex');return supplied.length===expected.length&&crypto.timingSafeEqual(supplied,expected) } catch { return false } };
 const safeId = value => String(value || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
 const dataFile = name => path.join(app.getPath('userData'), name);
@@ -36,12 +39,14 @@ const checkCommandPolicy = async command => { const policy=await loadPolicy();fo
 const checkFilePolicy = async file => { const policy=await loadPolicy(),relative=path.relative(root,file).replaceAll('\\','/');for(const source of policy.protectedPaths||[]){let rule;try{rule=new RegExp(source,'i')}catch{continue}if(rule.test(relative))throw new Error(`File is protected by workspace policy: ${source}`)} };
 
 registerV4({ ipcMain, BrowserWindow, getRoot:()=>root, requireUser:requireOwner, dataFile, readJson, writeJson, auditLog });
+registerSecurity({ipcMain,safeStorage,dataFile,readJson,writeJson,requireUser:requireOwner,auditLog});
 
 function createWindow() {
   const options = { width: 1500, height: 920, minWidth: 1040, minHeight: 680, backgroundColor: '#0b0d12', icon: path.join(__dirname, 'assets', 'logo.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true } };
   if (process.platform === 'darwin') options.titleBarStyle = 'hiddenInset';
   const win = new BrowserWindow(options); win.loadFile(path.join(__dirname, 'index.html'));
 }
+async function ensureBackgroundWorker(){const heartbeat=await readJson(dataFile('worker-heartbeat.json'),{});if(Date.now()-Number(heartbeat.at||0)<45000)return heartbeat;const child=spawn(process.execPath,[path.join(__dirname,'worker.js'),'--data',app.getPath('userData'),'--root',root||''],{detached:true,stdio:'ignore',windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});child.unref();await auditLog('worker.start',{pid:child.pid});return{pid:child.pid,starting:true}}
 
 const sendMenu = action => BrowserWindow.getFocusedWindow()?.webContents.send('menu:action', action);
 function installMenu() {
@@ -66,20 +71,22 @@ function installMenu() {
 app.whenReady().then(async () => {
   const saved = await readJson(dataFile('settings.json'), {});
   try { if (saved.root) { await fs.access(saved.root); root = path.resolve(saved.root); } } catch {}
-  installMenu(); createWindow(); app.on('activate', () => BrowserWindow.getAllWindows().length || createWindow());
+  await ensureBackgroundWorker();installMenu(); createWindow(); app.on('activate', () => BrowserWindow.getAllWindows().length || createWindow());
 });
 app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());
 
 ipcMain.handle('auth:login', async (event, { email, password }) => {
-  const wanted=normalizeEmail(email),users=await readJson(usersFile(),{});let user=wanted===owner.email?await readJson(ownerFile(),null):Object.values(users).find(x=>x.email===wanted);
-  if(!user||!verifyPassword(password,user)){await auditLog('auth.login_failed',{email:wanted});return{ok:false}}
-  authenticated.set(event.sender.id,user);event.sender.once('destroyed',()=>authenticated.delete(event.sender.id));await auditLog('auth.login',{userId:user.id});return{ok:true,user:publicUser(user)};
+  const wanted=normalizeEmail(email),attempt=loginAttempts.get(wanted)||{count:0,windowStart:Date.now(),blockedUntil:0};if(attempt.blockedUntil>Date.now())return{ok:false,error:`Too many attempts. Try again after ${new Date(attempt.blockedUntil).toLocaleTimeString()}.`};if(Date.now()-attempt.windowStart>15*60*1000){attempt.count=0;attempt.windowStart=Date.now()}const users=await readJson(usersFile(),{});let user=wanted===owner.email?await readJson(ownerFile(),null):Object.values(users).find(x=>x.email===wanted);
+  if(!user||!verifyPassword(password,user)){attempt.count++;if(attempt.count>=5)attempt.blockedUntil=Date.now()+15*60*1000;loginAttempts.set(wanted,attempt);await auditLog('auth.login_failed',{email:wanted,count:attempt.count});return{ok:false,error:attempt.blockedUntil>Date.now()?'Too many attempts. Account sign-in is temporarily locked.':undefined}}
+  loginAttempts.delete(wanted);const sessionUser=establishSession(event,user);await auditLog('auth.login',{userId:user.id});return{ok:true,user:publicUser(sessionUser)};
 });
 ipcMain.handle('auth:register', async (event, { name,email,password }) => {
   const cleanEmail=normalizeEmail(email),cleanName=String(name||'').trim().slice(0,80),secret=String(password||'');if(!cleanName)return{ok:false,error:'Display name is required.'};if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))return{ok:false,error:'Enter a valid email address.'};if(secret.length<10)return{ok:false,error:'Password must be at least 10 characters.'};if(secret.length>256)return{ok:false,error:'Password is too long.'};
-  const users=await readJson(usersFile(),{}),existingOwner=await readJson(ownerFile(),null);if((cleanEmail===owner.email&&existingOwner)||Object.values(users).some(x=>x.email===cleanEmail))return{ok:false,error:'An account with that email already exists.'};const id=cleanEmail===owner.email?'owner':crypto.randomUUID(),salt=crypto.randomBytes(16).toString('hex'),hash=crypto.scryptSync(secret,salt,64).toString('hex'),user=cleanEmail===owner.email?{id,name:cleanName,email:cleanEmail,salt,hash,...owner,createdAt:Date.now()}:{id,name:cleanName,email:cleanEmail,salt,hash,role:'user',permissions:['workspace.read','workspace.write','terminal.approved','chat','attachments','benchmark'],createdAt:Date.now(),onboardingComplete:false};if(id==='owner')await writeJson(ownerFile(),user);else{users[id]=user;await writeJson(usersFile(),users)}authenticated.set(event.sender.id,user);event.sender.once('destroyed',()=>authenticated.delete(event.sender.id));await auditLog('auth.register',{userId:id});return{ok:true,user:publicUser(user)};
+  const users=await readJson(usersFile(),{}),existingOwner=await readJson(ownerFile(),null);if((cleanEmail===owner.email&&existingOwner)||Object.values(users).some(x=>x.email===cleanEmail))return{ok:false,error:'An account with that email already exists.'};const id=cleanEmail===owner.email?'owner':crypto.randomUUID(),salt=crypto.randomBytes(16).toString('hex'),hash=crypto.scryptSync(secret,salt,64).toString('hex'),user=cleanEmail===owner.email?{id,name:cleanName,email:cleanEmail,salt,hash,...owner,createdAt:Date.now()}:{id,name:cleanName,email:cleanEmail,salt,hash,role:'user',permissions:['workspace.read','workspace.write','terminal.approved','chat','attachments','benchmark'],createdAt:Date.now(),onboardingComplete:false};if(id==='owner')await writeJson(ownerFile(),user);else{users[id]=user;await writeJson(usersFile(),users)}const sessionUser=establishSession(event,user);await auditLog('auth.register',{userId:id});return{ok:true,user:publicUser(sessionUser)};
 });
-ipcMain.handle('auth:me', event => { const user=authenticated.get(event.sender.id);return user?publicUser(user):null });
+ipcMain.handle('auth:me', event => { try{return publicUser(requireOwner(event))}catch{return null} });
+ipcMain.handle('worker:status',async event=>{requireOwner(event);const heartbeat=await readJson(dataFile('worker-heartbeat.json'),{});return{...heartbeat,online:Date.now()-Number(heartbeat.at||0)<45000}});
+ipcMain.handle('worker:start',async event=>{requireOwner(event);return ensureBackgroundWorker()});
 ipcMain.handle('workspace:choose', async event => {
   requireOwner(event);
   const picked = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });

@@ -6,11 +6,13 @@ A Codex-style, local-first desktop AI coding assistant for Windows, Linux, and m
 
 ## Agent features
 
-### V4 runtime
+### V5 runtime
 
-- Up to four independent coding agents with separate Git branches, isolated worktrees, tool loops, tests, status, cancellation, and durable job records
-- Multiple persistent shell sessions with independent working directories, input, output, and lifecycle control
-- Scheduled command or coding-agent automations with persisted next-run and result state
+- Up to four independent coding agents with separate Git branches, isolated worktrees, tool loops, live steering, retries, comparisons, selective file adoption, merge control, tests, cancellation, and durable job records
+- Multiple native PTY shell and SSH sessions supporting interactive programs, independent working directories, input, output, resizing, and lifecycle control
+- Scheduled command automations continue in a detached local worker after Electron closes; coding-agent automations require the desktop model host
+- Operating-system-encrypted credential vault with per-account isolation and refusal to store secrets when native encryption is unavailable
+- Optional encrypted, self-hosted synchronization service with optimistic conflict detection
 - Durable per-account behavioral memory injected below explicit task and repository instructions
 - Visual browser sessions supporting navigation, selector clicks, form filling, and screenshot evidence
 - Generic authenticated HTTP JSON-RPC MCP client configured through `.ssm-ai/mcp.json`
@@ -119,11 +121,23 @@ Create a JSON file such as `.ssm-ai/plugins/security.json` inside a project:
 
 Plugins only contribute local specialist instructions. They cannot execute commands or bypass approvals.
 
-V4 bundle plugins live in `.ssm-ai/plugins/<name>/.ssm-plugin/plugin.json`. A bundle can declare skills, hook policies, MCP definitions, and reference resources. Secrets must be referenced by environment-variable name and are never stored in the manifest.
+V5 bundle plugins live in `.ssm-ai/plugins/<name>/.ssm-plugin/plugin.json`. A bundle can declare skills, hook policies, MCP definitions, and reference resources. Secrets should be stored through the OS-encrypted vault or referenced by environment-variable name and are never stored in the manifest.
 
-## V4 deployment boundaries
+## Detached worker and encrypted sync
 
-V4 provides real local concurrency and background execution while the desktop runtime is active. Always-on cloud execution requires a separately hosted SSM worker. Enterprise SSO requires an external identity provider, and authenticated connectors require their own OAuth applications or tokens. Native system-level sandbox enforcement must be supplied by the target OS/container policy; workspace isolation and SSM command policies remain defense-in-depth rather than a replacement for an OS sandbox. Windows trusted publishing still requires the Stars & Stripes Mods certificate secrets documented below.
+The desktop starts a detached command-automation worker automatically. Its heartbeat and restart control appear in the Runtime Hub. It continues while the desktop window is closed, but it cannot run while the computer itself is powered off.
+
+To self-host cross-device state synchronization, set `SSM_SYNC_TOKEN` to a bearer token of at least 24 characters and `SSM_SYNC_MASTER_KEY` to a private value of at least 32 characters, then run:
+
+```bash
+pnpm sync-server
+```
+
+Copy `.ssm-ai/sync.example.json` to `.ssm-ai/sync.json`, set the HTTPS endpoint, export the named token environment variable on each client, and use **Push encrypted state** or **Pull encrypted state** in the Runtime Hub. Server state is encrypted at rest with AES-256-GCM. Deploy the server behind HTTPS; do not expose its plain HTTP development listener directly to the internet.
+
+## V5 deployment boundaries
+
+V5 provides real local concurrency, interactive PTYs, detached local command automations, encrypted secrets, and a self-hostable sync control plane. Always-on execution while a computer is off still requires separately hosted workers. Enterprise SSO requires an external identity provider, and authenticated connectors require their own OAuth applications or tokens. Native system-level sandbox enforcement must be supplied by the target OS/container policy; workspace isolation and SSM command policies remain defense-in-depth rather than a replacement for an OS sandbox. Windows trusted publishing still requires the Stars & Stripes Mods certificate secrets documented below.
 
 ## Run locally
 
@@ -145,8 +159,8 @@ Artifacts are written to `release/`. The AppImage runs on most modern Linux dist
 For the portable tarball, extract it and run the launcher:
 
 ```bash
-tar -xzf "SSM-AI-Coding-4.0.1-linux-x64.tar.gz"
-cd "SSM-AI-Coding-4.0.1-linux-x64"
+tar -xzf "SSM-AI-Coding-5.0.0-linux-x64.tar.gz"
+cd "SSM-AI-Coding-5.0.0-linux-x64"
 ./ssm-ai-coding
 ```
 

@@ -5,8 +5,8 @@ const { auditFiveMResource } = require('../src/knowledge/fivem');
 
 async function main() {
   const root = path.resolve(__dirname, '..');
-  const [mainCore, v4Service, preload, rendererCore, account, platform, html] = await Promise.all(['src/main.js','src/services/v4.js','src/preload.js','src/renderer.js','src/account.js','src/platform.js','src/index.html'].map(f => fs.readFile(path.join(root,f),'utf8')));
-  const mainSource = `${mainCore}\n${v4Service}`;
+  const [mainCore, v4Service, securityService, preload, rendererCore, account, platform, html] = await Promise.all(['src/main.js','src/services/v4.js','src/services/security.js','src/preload.js','src/renderer.js','src/account.js','src/platform.js','src/index.html'].map(f => fs.readFile(path.join(root,f),'utf8')));
+  const mainSource = `${mainCore}\n${v4Service}\n${securityService}`;
   const renderer = `${rendererCore}\n${account}\n${platform}`;
   const handlers = new Set([...mainSource.matchAll(/ipcMain\.handle\(['"]([^'"]+)/g)].map(x => x[1]));
   const invoked = new Set([...preload.matchAll(/ipcRenderer\.invoke\(['"]([^'"]+)/g)].map(x => x[1]));

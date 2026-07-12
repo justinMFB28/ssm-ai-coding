@@ -1,18 +1,22 @@
 {
   "name": "ssm-ai-coding",
-  "version": "4.0.1",
+  "version": "5.0.0",
   "description": "A reliability-first local AI coding assistant owned and operated by Stars & Stripes Mods",
   "author": "Stars & Stripes Mods",
   "homepage": "https://starsstripesmods.com",
   "desktopName": "SSM-AI-Coding",
   "packageManager": "pnpm@11.7.0",
   "main": "src/main.js",
-  "bin": { "ssm-ai": "src/cli/ssm.js" },
+  "bin": {
+    "ssm-ai": "src/cli/ssm.js"
+  },
   "scripts": {
     "start": "electron .",
-    "check": "node --check src/main.js && node --check src/services/v4.js && node --check src/preload.js && node --check src/renderer.js && node --check src/account.js && node --check src/platform.js && node --check src/cli/ssm.js && node --check extensions/vscode/extension.js && node --check src/knowledge/fivem.js && node --check src/benchmark/index.js && node --check scripts/reliability-check.js && node --check scripts/benchmark-self-test.js && node --check scripts/run-benchmark.js",
+    "sync-server": "node src/server/control-plane.js",
+    "check": "node --check src/main.js && node --check src/worker.js && node --check src/server/control-plane.js && node --check src/services/security.js && node --check src/services/v4.js && node --check src/preload.js && node --check src/renderer.js && node --check src/account.js && node --check src/platform.js && node --check src/cli/ssm.js && node --check extensions/vscode/extension.js && node --check src/knowledge/fivem.js && node --check src/benchmark/index.js && node --check scripts/runtime-integration-test.js && node --check scripts/reliability-check.js && node --check scripts/benchmark-self-test.js && node --check scripts/run-benchmark.js",
     "test:reliability": "node scripts/reliability-check.js",
     "test:benchmark": "node scripts/benchmark-self-test.js",
+    "test:runtime": "node scripts/runtime-integration-test.js",
     "benchmark": "node scripts/run-benchmark.js",
     "dist": "electron-builder --win nsis --publish never",
     "dist:win": "electron-builder --win nsis --publish never",
@@ -29,14 +33,32 @@
   "build": {
     "appId": "com.starsstripesmods.ssmaicoding",
     "productName": "SSM-AI-Coding",
+    "npmRebuild": false,
     "copyright": "Copyright © 2026 Stars & Stripes Mods. All rights reserved.",
-    "files": ["src/**/*", "package.json"],
-    "directories": { "output": "release" },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asarUnpack": ["**/*.node", "**/node-pty/**"],
+    "directories": {
+      "output": "release"
+    },
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
-    "win": { "target": ["nsis"], "icon": "build/icon.ico" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "category": "Development",
       "maintainer": "Stars & Stripes Mods",
       "synopsis": "Private local-first AI coding agent",
@@ -44,7 +66,29 @@
       "icon": "build/icon.png",
       "vendor": "Stars & Stripes Mods"
     },
-    "deb": { "depends": ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils"] },
-    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.developer-tools", "icon": "build/icon.icns", "extendInfo": { "NSHumanReadableCopyright": "Copyright © 2026 Stars & Stripes Mods. All rights reserved." } }
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns",
+      "extendInfo": {
+        "NSHumanReadableCopyright": "Copyright © 2026 Stars & Stripes Mods. All rights reserved."
+      }
+    }
+  },
+  "dependencies": {
+    "node-pty": "^1.1.0"
   }
 }
